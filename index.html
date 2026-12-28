@@ -149,7 +149,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 #kStep[hidden]{display:none}#kStep p{margin:0;font-size:15px;line-height:1.35}#kStep button{min-height:48px;border-radius:13px;font-size:16px;font-weight:600;border:0}#kOk{background:#ffb648;color:#1a1405}#kNo{background:rgba(255,255,255,.14);color:#fff}
 </style>
 <script>
-window.VLDATA=fetch('data.json?v=3678b7ef');VLDATA.catch(()=>{});
+window.VLDATA=fetch('data.json?v=90804031');VLDATA.catch(()=>{});
 function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('note');n.classList.add('must');n.textContent='The page did not arrive completely. Check the signal and open it again.'})}
 </script>
 </head>
@@ -229,7 +229,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
     <div id="rooms" hidden></div>
     <div class="sl" id="distR"><label for="dist">Distance</label><input type="range" id="dist" min="45" max="200" step="1"><output id="distO"></output></div>
     <div class="sl" id="turnR"><label for="turn">Turn</label><input type="range" id="turn" min="-180" max="180" step="5"><output id="turnO"></output></div>
-    <button class="row" id="tStreet" role="switch"><span>Paving, lawns and signs<small>Covers the land you see with the finished ground</small></span><i class="sw"></i></button>
+    <button class="row" id="tStreet" role="switch"><span>Planned streets and lawns<small>Off: you see the real road. On: they cover it</small></span><i class="sw"></i></button>
     <button class="row" id="tNames" role="switch"><span>Names and distances</span><i class="sw"></i></button>
     <button class="row" id="tHills" role="switch"><span>Hills hide the showroom<small>Uses the measured ground, not the trees</small></span><i class="sw"></i></button>
     <div class="sl"><label for="see">Solid</label><input type="range" id="see" min="25" max="100" step="1"><output id="seeO"></output></div>
@@ -258,8 +258,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <div id="toast" hidden role="status"></div>
   <div id="flash"></div>
 </div>
-<script type="text/plain" id="data" data-size="8874935"></script>
+<script type="text/plain" id="data" data-size="8943991"></script>
 <script defer src="three.min.js" onerror="noNet()"></script>
-<script defer src="main.js?v=3678b7ef" onerror="noNet()"></script>
+<script defer src="main.js?v=90804031" onerror="noNet()"></script>
 </body>
 </html>

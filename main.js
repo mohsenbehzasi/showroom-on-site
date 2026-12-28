@@ -257,7 +257,7 @@ const E0=338510,N0=2184300,LAT=19.74773,LON=-70.54122;
 const CONV=.521,DECL=-12.1;        // degrees. grid azimuth = true + CONV, true azimuth = compass + DECL (end of 2026)
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),wrap=a=>{a=(a+Math.PI)%TAU;return(a<0?a+TAU:a)-Math.PI},lerp=(a,b,t)=>a+(b-a)*t,smooth=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v)};
 const mem={get(k,d){try{const v=localStorage.getItem('dcs.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('dcs.'+k,JSON.stringify(v))}catch{}}};
-const S={bg:'photo',plan:'new',street:true,names:true,hills:true,see:1,eye:1.6,
+const S={bg:'photo',plan:'new',street:false,names:true,hills:true,see:1,eye:1.6,
   pos:{x:0,z:0,has:false,src:'',acc:0,show:null},yaw:0,yawT:0,yawSrc:'',pitch:0,fov:0,fovSrc:'guess',delay:.06,cam:1,
   light:{mode:'now',hour:10},here:{az:0,dist:85,turn:0,type:'A',set:false},sensor:false,line:false,sunFind:false,W:1,H:1,f:1};
 
@@ -302,7 +302,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const DB=await(async()=>{const el=$('data'),s=el.textContent.trim(),un=t=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(t);const c=atob(t),b=new Uint8Array(c.length);for(let i=0;i<b.length;i++)b[i]=c.charCodeAt(i);return b};el.textContent='';let l;
   if(s)l=[un(s)];                   // everything in one file
   else for(let k=0;;k++)try{        // beside the page: show how much has arrived, try again when the signal drops
-    const r=await(k?fetch('data.json?v=3678b7ef',{cache:'reload'}):window.VLDATA||fetch('data.json?v=3678b7ef'));if(!r.ok)throw new Error('answer '+r.status);
+    const r=await(k?fetch('data.json?v=90804031',{cache:'reload'}):window.VLDATA||fetch('data.json?v=90804031'));if(!r.ok)throw new Error('answer '+r.status);
     const rd=r.body.getReader(),all=+el.dataset.size,b=[];let n=0,p0=-1;
     for(;;){const{done,value}=await rd.read();if(done)break;b.push(value);n+=value.length;const p=Math.min(99,Math.floor(n/all*100));if(p!==p0){p0=p;$('goT').textContent='Loading the showroom '+p+'%'}}
     l=JSON.parse(await new Blob(b).text()).map(un);break}
@@ -459,7 +459,7 @@ const CTR=H.ctr;
 function placeHere(){const h=S.here,a=h.az,r=a+h.turn*RAD,X=new T.Vector3(Math.cos(r),0,Math.sin(r)),Z=new T.Vector3(-Math.sin(r),0,Math.cos(r)),c=new T.Vector3((h.ox||0)+Math.sin(a)*h.dist,0,(h.oz||0)-Math.cos(a)*h.dist);   // the south entrance (+z) faces the viewer
   hereMat.makeBasis(X,new T.Vector3(0,1,0),Z).setPosition(c);shade.one.matrix.copy(hereMat);const p=c.clone().addScaledVector(X,-CTR[0]).addScaledVector(Z,-CTR[1]);hereMat.setPosition(p.x,0,p.z);one.A.matrix.copy(hereMat);S.here.c=[c.x,c.z]}
 function show(){
-  const ph=S.bg==='photo',here=S.plan==='here',real=!ph&&!here,st=(S.street||!!S.in)&&real;
+  const ph=S.bg==='photo',here=S.plan==='here',real=!ph&&!here,st=(S.street||S.plan==='in')&&real;
   for(const b of BL)b.o.visible=real&&(b.t==='A'||st)&&(S.bg!=='video'||!S.sensor||S.plan==='in'||!!TK.P.D.on&&!GB.hide&&!(S.line&&EX.k!=='hand'));$('stick').hidden=S.plan!=='in';lens();one.A.visible=here&&!ph;U.uClip.value=here?.0:-99;if(here)placeHere();
   shade.new.visible=real&&!st;U.uLamp.value=S.in?.02:.045;U.uIn.value=S.in&&real?.62:0;shade.one.visible=here&&!ph;const sky=S.bg==='sky';dome.visible=sky;today.visible=sky&&!here;for(const m of[shade.new,shade.one])m.material.uniforms.uDark.value=S.bg==='video'?.85:1;
   const key=!real?'':st?'street':'new';if(key&&key!==show.key){show.key=key;buildLand(key)}
@@ -641,7 +641,7 @@ function anchors(){if(S.plan==='in')return[];if(S.plan==='here'){const c=S.here.
 const pv=new T.Vector3(),toScr=(x,y,z)=>{pv.set(x,y,z).applyMatrix4(camera.matrixWorldInverse);const k=pv.z<-.5;pv.applyMatrix4(camera.projectionMatrix);return[(pv.x+1)/2*S.W,(1-pv.y)/2*S.H,k]};
 const metres=d=>d<100?Math.round(d)+' m':d<1000?Math.round(d/5)*5+' m':(d/1e3).toFixed(1)+' km';
 let AC=[],hudT=0;
-function tags(){let n=0;const used=[];if(S.names&&$('start').hidden)for(const a of AC){if(n>=tagEl.length)break;if(a.d>420||!a.v)continue;const[x,y0,k]=toScr(a.x,a.y,a.z);if(!k||x<20||x>S.W-20||y0<-60||y0>S.H-120)continue;const e=tagEl[n],w=Math.max(74,a.id.length*8.4+20);let y=Math.max(y0-44,120);if(used.some(u=>Math.abs(u[0]-x)<(u[2]+w)/2+4&&Math.abs(u[1]-y)<42))continue;used.push([x,y,w]);
+function tags(){let n=0;const used=[];if(S.names&&$('start').hidden&&!S.in)for(const a of AC){if(n>=tagEl.length)break;if(a.d>420||a.d<2||!a.v)continue;const[x,y0,k]=toScr(a.x,a.y,a.z);if(!k||x<20||x>S.W-20||y0<-60||y0>S.H-120)continue;const e=tagEl[n],w=Math.max(74,a.id.length*8.4+20);let y=Math.max(y0-44,120);if(used.some(u=>Math.abs(u[0]-x)<(u[2]+w)/2+4&&Math.abs(u[1]-y)<42))continue;used.push([x,y,w]);
     if(e.dataset.k!==a.id+a.m){e.dataset.k=a.id+a.m;e.firstChild.textContent=a.id;e.lastChild.textContent=a.m}e.hidden=false;e.style.transform=`translate(-50%,0) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;n++}
   for(;n<tagEl.length;n++)tagEl[n].hidden=true}
 function hud(now){
@@ -650,7 +650,7 @@ function hud(now){
   const aim=here?null:aimed();if(aim){const a=AC.find(a=>typeof aim.b==='string'?a.id===aim.b:a.b===aim.b);if(a){any=true;best=a.b?a:{...a,m:metres(aim.d)}}}
   const needComp=S.sensor&&!S.yawSrc&&!here,open=!!document.querySelector('.sheet:not([hidden])'),ed=$('edge');
   $('ring').toggleAttribute('hidden',!(needComp&&!gbAsk()&&p.has&&$('sMap').hidden));if(needComp)$('ringP').style.strokeDashoffset=365*(1-comp.prog);
-  const gh=gbHint()||kStep(),nr=gh?{x:GATE.booth[0],z:GATE.booth[1],id:'Gate booth',m:metres(gbFar())}:near,ga=gh?Math.abs(wrap(Math.atan2(nr.x-camera.matrix.elements[12],-(nr.z-camera.matrix.elements[14]))-S.az))>22*RAD:false;if((gh?ga:!any)&&near&&!needComp&&$('sMap').hidden&&!S.sunFind){const a=wrap(Math.atan2(nr.x-camera.matrix.elements[12],-(nr.z-camera.matrix.elements[14]))-S.az),r=a>0;$('edgeT').textContent=nr.id+', '+nr.m;$('edgeA').style.transform=r?'':'scaleX(-1)';ed.style.flexDirection=r?'row-reverse':'row';ed.style.left=r?'auto':'12px';ed.style.right=r?'12px':'auto';ed.style.top=S.H*.46+'px';ed.hidden=false}else ed.hidden=true;
+  const gh=gbHint()||kStep(),nr=gh?{x:GATE.booth[0],z:GATE.booth[1],id:'Gate booth',m:metres(gbFar())}:near,ga=gh?Math.abs(wrap(Math.atan2(nr.x-camera.matrix.elements[12],-(nr.z-camera.matrix.elements[14]))-S.az))>22*RAD:false;if((gh?ga:!any&&!S.in&&near&&near.d>=2)&&near&&!needComp&&$('sMap').hidden&&!S.sunFind){const a=wrap(Math.atan2(nr.x-camera.matrix.elements[12],-(nr.z-camera.matrix.elements[14]))-S.az),r=a>0;$('edgeT').textContent=nr.id+', '+nr.m;$('edgeA').style.transform=r?'':'scaleX(-1)';ed.style.flexDirection=r?'row-reverse':'row';ed.style.left=r?'auto':'12px';ed.style.right=r?'12px':'auto';ed.style.top=S.H*.46+'px';ed.hidden=false}else ed.hidden=true;
   if(needComp&&gbAsk())say('Point at the gate booth','Its red roof. The page finds it by itself, then you do not need the compass.');
   else if(kStep())say('Step 2: the kerb','Facing the booth, go to the left side of the road. The orange line shows about where the kerb is.');
   else if(needComp&&p.has&&S.W>S.H)say('Hold the phone upright first','It reads the compass upright. Then you can turn it sideways.');
@@ -663,6 +663,7 @@ function hud(now){
   else if(!p.has)say('Where are you standing?','Tap Position.');
   else if(near&&near.d>1500)say('You are '+metres(near.d)+' from the site','The showroom only shows when you are near. Tap Position to choose a place on the map.');
   else if(S.in)say('You are inside the showroom','For the other floors tap Showroom, then Walk inside.');
+  else if(near&&near.d<2&&!here)say('You are at the showroom',srcText());
   else if(best)say(best.id+', '+best.m+' away',srcText());else say(S.bg==='sky'?'Standing at the site':'Turn towards the showroom',srcText());
   radar()}
 const srcText=()=>{const p=S.pos;if(tkOn()&&TK.P.D.on){const o=offBy();return'Within about '+(o<3?o.toFixed(1):Math.round(o))+' m'+(o>2?GB.n&&!TK.P.fix.length?'. Better: stand on the left kerb, then tap Line up.':TK.P.fix.some(f=>f.k==='onl')?'':'. Line up makes it exact.':'')}if(!S.sensor)return'Drag to look around.';return(p.src==='gps'?'GPS ±'+Math.max(3,Math.round(p.acc))+' m':'Place from the map')+(S.yawSrc==='compass'?', compass'+(comp.acc>0?' ±'+Math.round(comp.acc)+'°':''):S.yawSrc==='sun'?', lined up with the sun':S.yawSrc==='hand'?', lined up by hand':'')};
