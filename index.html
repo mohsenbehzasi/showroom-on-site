@@ -141,9 +141,12 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 @media (max-height:480px){#stick{bottom:calc(20px + var(--sab));width:108px;height:108px}}
 
 #bar #bLine.need{background:var(--act);color:#1a1408;text-shadow:none}
+
+#loupe{position:absolute;width:140px;height:140px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.5);z-index:6;pointer-events:none}
+#exSeg button{padding-left:4px;padding-right:4px;font-size:15px}
 </style>
 <script>
-window.VLDATA=fetch('data.json?v=d6d880bb');VLDATA.catch(()=>{});
+window.VLDATA=fetch('data.json?v=3d1f1920');VLDATA.catch(()=>{});
 function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('note');n.classList.add('must');n.textContent='The page did not arrive completely. Check the signal and open it again.'})}
 </script>
 </head>
@@ -153,6 +156,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <img id="photo" alt="" src="photo.jpg">
   <canvas id="gl"></canvas>
   <div id="cross" hidden></div>
+  <canvas id="loupe" width="280" height="280" hidden></canvas>
   <div id="lines"><div id="sun" hidden></div></div>
   <div id="tags" aria-hidden="true"></div>
   <div id="edge" hidden><svg viewBox="0 0 24 24" id="edgeA"><path d="M4 12h15M13 6l6 6-6 6"/></svg><span id="edgeT"></span></div>
@@ -198,7 +202,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
 
   <section class="sheet" id="sLine" hidden aria-label="Line up">
     <div class="hd"><h2>Make it exact</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="seg" id="exSeg"><button data-v="aim">Aim</button><button data-v="stand">Stand</button><button data-v="sun">Sun</button><button data-v="hand">By hand</button></div>
+    <div class="seg" id="exSeg"><button data-v="street">Street</button><button data-v="aim">Aim</button><button data-v="stand">Stand</button><button data-v="sun">Sun</button><button data-v="hand">By hand</button></div>
     <p id="lineP"></p>
     <div id="picks"></div>
     <div id="handR"><div class="nudge"><button id="nL" aria-label="Turn left a little"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="nT"></span><button id="nR" aria-label="Turn right a little"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
@@ -232,8 +236,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
     <div class="hd"><h2>How accurate is this?</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <p>The showroom comes from the project's 3D model of November 2026. Its place comes from a precise survey of the entrance wall. The ground comes from the land survey.</p>
     <p>The height is a design choice, not yet confirmed: level 0.00 is 34.30 m above sea level. The ground there today lies between about 31.8 and 36.8 m, so parts of the showroom stand in a cutting and parts on fill.</p>
-    <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. The page follows the camera picture to hold the showroom still. Line up makes the place exact: stand at one end of the white entrance wall and aim at the other end, or use the sun.</p>
-    <p>The nearby roofs and road lines were read from an aerial photo and can be 1 to 2 m off.</p>
+    <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. The page follows the camera picture to hold the showroom still. Line up makes the place exact: touch the white edge line of the street in two spots and both ends of the white entrance wall. After that the page keeps checking the street lines by itself.</p>
+    <p>The street lines and the nearby roofs were read from an aerial photo and can be about 1 m off. The white wall is surveyed.</p>
     <p>A phone cannot tell that a tree stands in front, so the showroom is drawn over the trees. Plants, people and small objects are left out.</p>
     <p>Stay off the road while you look at the screen. Inside, shut doors let you through. Use this to see and to show the project, not to set out construction.</p>
     <p>Your camera picture and your position stay on your phone. Nothing is sent or stored elsewhere.</p>
@@ -250,8 +254,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <div id="toast" hidden role="status"></div>
   <div id="flash"></div>
 </div>
-<script type="text/plain" id="data" data-size="8873079"></script>
+<script type="text/plain" id="data" data-size="8874535"></script>
 <script defer src="three.min.js" onerror="noNet()"></script>
-<script defer src="main.js?v=d6d880bb" onerror="noNet()"></script>
+<script defer src="main.js?v=3d1f1920" onerror="noNet()"></script>
 </body>
 </html>

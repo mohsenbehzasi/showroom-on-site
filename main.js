@@ -175,24 +175,32 @@ return{Tracker,mul,expm,logm,ortho,tr3}})();
    Map: x east, z south, metres. T: the tracker's own frame. Angles in radians, clockwise from north.
    Unknowns: place x z, turn (T to map), scale of the tracker (log), slow GPS error x z, compass error. */
 const Place=(()=>{
-const D=Math.PI/180,N=7,wrap=a=>{a=(a+Math.PI)%(2*Math.PI);return(a<0?a+2*Math.PI:a)-Math.PI},sq=v=>v*v;
+const D=Math.PI/180,N=10,wrap=a=>{a=(a+Math.PI)%(2*Math.PI);return(a<0?a+2*Math.PI:a)-Math.PI},sq=v=>v*v;
 class Filter{
-  constructor(){this.x=new Float64Array(N);this.P=new Float64Array(N*N);for(const[i,s]of[[0,3e3],[1,3e3],[2,3.2],[3,.1],[4,4],[5,4],[6,9*D]])this.P[i*8]=s*s}
+  constructor(){this.x=new Float64Array(N);this.P=new Float64Array(N*N);for(const[i,s]of[[0,3e3],[1,3e3],[2,3.2],[3,.1],[4,4],[5,4],[6,9*D],[7,.35],[8,.7],[9,.2*D]])this.P[i*(N+1)]=s*s}
   copy(){const f=new Filter();f.x.set(this.x);f.P.set(this.P);return f}
   /* one number was measured: z = H x, spread s */
-  put(H,res,v){const P=this.P,h=[];let S=v;for(let i=0;i<N;i++){let a=0;for(let j=0;j<N;j++)a+=P[i*N+j]*H[j];h.push(a)}for(let i=0;i<N;i++)S+=H[i]*h[i];for(let i=0;i<N;i++)this.x[i]+=h[i]/S*res;for(let i=0;i<N;i++)for(let j=0;j<=i;j++)P[i*N+j]=P[j*N+i]=P[i*N+j]-h[i]*h[j]/S;return S}
+  put(H,res,v){const P=this.P,h=[];let S=v;for(let i=0;i<N;i++){let a=0;for(let j=0;j<N;j++)a+=P[i*N+j]*(H[j]||0);h.push(a)}for(let i=0;i<N;i++)S+=(H[i]||0)*h[i];for(let i=0;i<N;i++)this.x[i]+=h[i]/S*res;for(let i=0;i<N;i++)for(let j=0;j<=i;j++)P[i*N+j]=P[j*N+i]=P[i*N+j]-h[i]*h[j]/S;return S}
   /* the state changes as x' = F x (only row a of F differs from the unit matrix) */
   row(a,f){const P=this.P,r=new Float64Array(N);for(let j=0;j<N;j++){let s=P[a*N+j];for(const[i,v]of f)s+=v*P[i*N+j];r[j]=s}let d=r[a];for(const[i,v]of f)d+=v*r[i];for(let j=0;j<N;j++)if(j!==a)P[a*N+j]=P[j*N+a]=r[j];P[a*N+a]=d}
-  fresh(i,s){for(let j=0;j<N;j++)this.P[i*N+j]=this.P[j*N+i]=0;this.P[i*8]=s*s;this.x[i]=0}
+  fresh(i,s){for(let j=0;j<N;j++)this.P[i*N+j]=this.P[j*N+i]=0;this.P[i*(N+1)]=s*s;this.x[i]=0}
 }
+/* a tapped spot of a known line on the ground, seen from x z with turn yaw. q.d: direction of the tap in T (unit), q.L: line, points [x,height,z], q.cy: height of the camera above sea
+   returns the angle by which the drawn line passes beside the tap. e: possible errors of the line itself: height, shift across, turn */
+function lineOff(q,x,z,yaw,eh,es,ea){const c=Math.cos(yaw),s=Math.sin(yaw),X=q.d[0]*c-q.d[2]*s,Y=q.d[1],Z=q.d[0]*s+q.d[2]*c,L=q.L;const cy=typeof q.cy==='function'?q.cy(x,z):q.cy;let b=-2,bi=0,bf=0;
+  for(let i=0;i+1<L.length;i++)for(let k=0;k<4;k++){const f=k/4,px=L[i][0]+(L[i+1][0]-L[i][0])*f-x,py=L[i][1]+(L[i+1][1]-L[i][1])*f-cy,pz=L[i][2]+(L[i+1][2]-L[i][2])*f-z,g=(px*X+py*Y+pz*Z)/Math.hypot(px,py,pz);if(g>b){b=g;bi=i;bf=f}}
+  const A=L[bi],B=L[bi+1],l=Math.hypot(B[0]-A[0],B[2]-A[2]),tx=(B[0]-A[0])/l,ty=(B[1]-A[1])/l,tz=(B[2]-A[2])/l,mx=A[0]+(B[0]-A[0])*bf,mz=A[2]+(B[2]-A[2])*bf,cx=q.mid?mx-q.mid[0]:0,cz=q.mid?mz-q.mid[1]:0,o=es+ea*(cx*tx+cz*tz),px=mx-tz*o-x,py=A[1]+(B[1]-A[1])*bf+eh-cy,pz=mz+tx*o-z;
+  let nx=py*tz-pz*ty,ny=pz*tx-px*tz,nz=px*ty-py*tx;const n=Math.hypot(nx,ny,nz);return Math.asin(Math.max(-1,Math.min(1,(nx*X+ny*Y+nz*Z)/n)))}
+/* how the angle changes with place, turn and the errors of the line */
+function lineRow(q,x,z,yaw,e){const r=lineOff(q,x,z,yaw,...e),d=(a,b,c,f,g,h,s)=>(lineOff(q,x+a,z+b,yaw+c,e[0]+f,e[1]+g,e[2]+h)-r)/s;return{r,x:d(.05,0,0,0,0,0,.05),z:d(0,.05,0,0,0,0,.05),y:d(0,0,1e-4,0,0,0,1e-4),e:[d(0,0,0,.02,0,0,.02),d(0,0,0,0,.05,0,.05),d(0,0,0,0,0,1e-4,1e-4)]}}
 class Place{
   constructor(){this.A=new Filter();this.B=new Filter();this.fix=[];this.hasPos=this.hasYaw=false;this.D={x:0,z:0,yaw:0,on:false};this.ease=0;this.gAcc=0;this.cAcc=0;this.way=0;this.hist=[];this.cx=this.cz=0;this.nGps=0;this.t=0;this.gT=-1e9}
   /* the phone moved by dx dz in T. lost: the picture was not usable. walk: steps are felt */
   move(dx,dz,dt,lost,walk,t){const d=Math.hypot(dx,dz);this.way+=d;this.t=t;
     for(const f of[this.A,this.B]){const c=Math.cos(f.x[2]),s=Math.sin(f.x[2]),k=Math.exp(f.x[3]),wx=(dx*c-dz*s)*k,wz=(dx*s+dz*c)*k,P=f.P;f.x[0]+=wx;f.x[1]+=wz;f.row(0,[[2,-wz],[3,wx]]);f.row(1,[[2,wx],[3,wz]]);
-      const q=sq(.06)*d+sq(.01)*dt+(lost&&walk?sq(.8)*dt:0);P[0]+=q;P[8]+=q;P[16]+=sq(.11*D)*d+(lost?sq(2*D):sq(.2*D))*dt/60;P[24]+=sq(.01)*d/10;
-      const g=Math.exp(-dt/100),sg=this.gS||4;for(const i of[4,5]){f.x[i]*=g;for(let j=0;j<N;j++){P[i*N+j]*=g;P[j*N+i]*=g}P[i*8]+=sg*sg*(1-g*g)}
-      const h=Math.exp(-d/80),sc=this.cS||9*D;f.x[6]*=h;for(let j=0;j<N;j++){P[6*N+j]*=h;P[j*N+6]*=h}P[48]+=sc*sc*(1-h*h);
+      const q=sq(.06)*d+sq(.01)*dt+(lost&&walk?sq(.8)*dt:0);P[0]+=q;P[N+1]+=q;P[2*(N+1)]+=sq(.11*D)*d+(lost?sq(2*D):sq(.2*D))*dt/60;P[3*(N+1)]+=sq(.01)*d/10;P[7*(N+1)]+=sq(.05)*d/5;
+      const g=Math.exp(-dt/100),sg=this.gS||4;for(const i of[4,5]){f.x[i]*=g;for(let j=0;j<N;j++){P[i*N+j]*=g;P[j*N+i]*=g}P[i*(N+1)]+=sg*sg*(1-g*g)}
+      const h=Math.exp(-d/80),sc=this.cS||9*D;f.x[6]*=h;for(let j=0;j<N;j++){P[6*N+j]*=h;P[j*N+6]*=h}P[6*(N+1)]+=sc*sc*(1-h*h);
       if(f===this.B){this.cx+=wx;this.cz+=wz}}
     for(const q of this.fix){q.ox+=dx;q.oz+=dz;q.way+=d}
     const o=this.D,c=Math.cos(o.yaw),s=Math.sin(o.yaw),k=Math.exp(this.B.x[3]);o.x+=(dx*c-dz*s)*k;o.z+=(dx*s+dz*c)*k;
@@ -200,22 +208,26 @@ class Place{
   since(t){let h=this.hist[0];if(!h)return[0,0];for(const q of this.hist){if(q[0]>t)break;h=q}return[this.cx-h[1],this.cz-h[2]]}
   /* GPS: place at time t with the error the phone states */
   gps(x,z,acc,t){const s=Math.max(2,acc*.66),w=Math.max(.6,acc*.3),m=this.since(t);if(!this.gS||s/this.gS>1.5||this.gS/s>1.5)for(const f of[this.A,this.B])for(const i of[4,5])f.fresh(i,s);this.gS=s;this.gAcc=acc;this.nGps++;this.gT=this.t;
-    for(const f of[this.A,this.B])[x+m[0],z+m[1]].forEach((v,i)=>{const H=[0,0,0,0,0,0,0];H[i]=1;H[4+i]=1;const r=v-f.x[i]-f.x[4+i],S=f.P[i*8]+2*f.P[i*N+4+i]+f.P[(4+i)*8]+w*w,g=Math.max(1,r*r/S/9);f.put(H,r,w*w*g+(g>1?S*(g-1):0))});
+    for(const f of[this.A,this.B])[x+m[0],z+m[1]].forEach((v,i)=>{const H=[0,0,0,0,0,0,0];H[i]=1;H[4+i]=1;const r=v-f.x[i]-f.x[4+i],S=f.P[i*(N+1)]+2*f.P[i*N+4+i]+f.P[(4+i)*(N+1)]+w*w,g=Math.max(1,r*r/S/9);f.put(H,r,w*w*g+(g>1?S*(g-1):0))});
     const first=!this.hasPos;this.hasPos=true;if(first)this.snap();else if(this.nGps<12&&!this.fix.length)this.ease=Math.max(this.ease,1)}
   /* compass: turn T to map as read, with the error the phone states (degrees) */
-  compass(yaw,acc){const s=Math.min(16,Math.max(5,(acc||14)*.6))*D;if(!this.cS||Math.abs(s-this.cS)>4*D)for(const f of[this.A,this.B])f.fresh(6,s);this.cS=s;for(const f of[this.A,this.B]){const r0=f.P[16]>1?wrap(yaw-f.x[2]):wrap(yaw-f.x[2]-f.x[6]);if(f.P[16]>1){f.x[2]=wrap(f.x[2]+r0);for(let j=0;j<N;j++)f.P[2*N+j]=f.P[j*N+2]=0;f.P[16]=s*s+sq(3*D);f.P[2*N+6]=f.P[6*N+2]=-s*s;f.x[6]=0}else f.put([0,0,1,0,0,0,1],r0,sq(4*D))}
+  compass(yaw,acc){const s=Math.min(16,Math.max(5,(acc||14)*.6))*D;if(!this.cS||Math.abs(s-this.cS)>4*D)for(const f of[this.A,this.B])f.fresh(6,s);this.cS=s;for(const f of[this.A,this.B]){const r0=f.P[2*(N+1)]>1?wrap(yaw-f.x[2]):wrap(yaw-f.x[2]-f.x[6]);if(f.P[2*(N+1)]>1){f.x[2]=wrap(f.x[2]+r0);for(let j=0;j<N;j++)f.P[2*N+j]=f.P[j*N+2]=0;f.P[2*(N+1)]=s*s+sq(3*D);f.P[2*N+6]=f.P[6*N+2]=-s*s;f.x[6]=0}else f.put([0,0,1,0,0,0,1],r0,sq(4*D))}
     if(!this.hasYaw){this.hasYaw=true;this.snap()}}
   /* exact fixes. sun: turn. stand: x z. aim: a thing at x z seen in direction az of T. s: spread */
   add(q){const stale=this.fix.some(f=>f.way>20||this.t-f.t>300);if(stale||q.solo){this.A=this.B.copy();this.fix=[]}
-    if(q.solo){if(q.yaw!=null)this.A.P[16]+=sq(5*D);if(q.x!=null){this.A.P[0]+=16;this.A.P[8]+=16}}
-    if(q.k!=='aim')this.fix=this.fix.filter(f=>f.k!==q.k);this.fix.push(Object.assign(q,{ox:0,oz:0,way:0,t:this.t}));this.solve();this.ease=1.4;return q}
+    if(q.solo){if(q.yaw!=null)this.A.P[2*(N+1)]+=sq(5*D);if(q.x!=null){this.A.P[0]+=16;this.A.P[N+1]+=16}}
+    if(q.k!=='aim'&&q.k!=='line')this.fix=this.fix.filter(f=>f.k!==q.k);this.fix.push(Object.assign(q,{ox:0,oz:0,way:0,t:this.t}));this.solve();this.ease=1.4;return q}
+  /* the street was found again in the picture: directions on it, seen now. The errors of the map were learned with the first taps, so what is left is drift */
+  street(F){const f=this.B,g=f.copy();for(const q of F){const X=g.x,w=lineRow(q,X[0],X[1],X[2],[X[7],X[8],X[9]]),H=[w.x,w.z,w.y,0,0,0,0,...w.e],S=g.put(H,-w.r,sq(q.s)*8);if(w.r*w.r/S>12)return false}this.B=g;return true}
   undo(){this.fix.pop();this.B=this.A.copy();if(this.fix.length)this.solve();this.ease=1.4}
   solve(){const A=this.A;if(!this.hasYaw){const s=this.fix.find(q=>q.yaw!=null),a=this.fix.find(q=>q.k==='aim');if(s||a&&this.hasPos){const p=this.fix.find(q=>q.k==='stand'),X=p?p.x:A.x[0],Z=p?p.z:A.x[1];A.x[2]=s?s.yaw:wrap(Math.atan2(a.x-X,-(a.z-Z))-a.az);this.hasYaw=true}}
-    let e=A.copy(),B=e;for(let it=0;it<8;it++){B=A.copy();for(const q of this.fix){const X=e.x,c=Math.cos(X[2]),s=Math.sin(X[2]),k=Math.exp(X[3]),mx=(q.ox*c-q.oz*s)*k,mz=(q.ox*s+q.oz*c)*k,x=X[0]-mx,z=X[1]-mz,put=(H,r,v)=>{let l=0;for(let i=0;i<N;i++)l+=H[i]*(X[i]-B.x[i]);B.put(H,r+l,v)},v=sq(q.s)+(q.k==='sun'?0:0);
+    let e=A.copy(),B=e;for(let it=0;it<8;it++){B=A.copy();
+      for(const q of this.fix)if(q.k==='line'){const X=e.x,c=Math.cos(X[2]),s=Math.sin(X[2]),k=Math.exp(X[3]),mx=(q.ox*c-q.oz*s)*k,mz=(q.ox*s+q.oz*c)*k,w=lineRow(q,X[0]-mx,X[1]-mz,X[2],[X[7],X[8],X[9]]),H=[w.x,w.z,w.y+w.x*mz-w.z*mx,-w.x*mx-w.z*mz,0,0,0,...w.e];let l=0;for(let j=0;j<N;j++)l+=H[j]*(X[j]-B.x[j]);B.put(H,l-w.r,sq(q.s))}
+      for(const q of this.fix){if(q.k==='line')continue;const X=e.x,c=Math.cos(X[2]),s=Math.sin(X[2]),k=Math.exp(X[3]),mx=(q.ox*c-q.oz*s)*k,mz=(q.ox*s+q.oz*c)*k,x=X[0]-mx,z=X[1]-mz,put=(H,r,v)=>{let l=0;for(let i=0;i<N;i++)l+=(H[i]||0)*(X[i]-B.x[i]);B.put(H,r+l,v)},v=sq(q.s)+(q.k==='sun'?0:0);
         if(q.yaw!=null)put([0,0,1,0,0,0,0],wrap(q.yaw-X[2]),v);else if(q.k==='aim'){const dx=q.x-x,dz=q.z-z,d2=dx*dx+dz*dz,hx=dz/d2,hz=-dx/d2,r=wrap(q.az-(Math.atan2(dx,-dz)-X[2]));put([hx,hz,-1+hx*mz-hz*mx,-hx*mx-hz*mz,0,0,0],r,v)}else{put([1,0,mz,-mx,0,0,0],q.x-x,v);put([0,1,-mx,-mz,0,0,0],q.z-z,v)}}
       const dx=Math.hypot(B.x[0]-e.x[0],B.x[1]-e.x[1])+Math.abs(B.x[2]-e.x[2])*50;e=B;if(dx<1e-3)break}
-    B.x[2]=wrap(B.x[2]);this.B=B;if(this.fix.some(q=>q.k==='stand'))this.hasPos=true;if(!this.D.on&&this.hasPos&&this.hasYaw)this.snap();
-    for(const q of this.fix){const X=B.x,c=Math.cos(X[2]),s=Math.sin(X[2]),k=Math.exp(X[3]),x=X[0]-(q.ox*c-q.oz*s)*k,z=X[1]-(q.ox*s+q.oz*c)*k;q.r=q.yaw!=null?wrap(q.yaw-X[2])/q.s:q.k==='aim'?wrap(q.az+X[2]-Math.atan2(q.x-x,-(q.z-z)))/q.s:Math.hypot(q.x-x,q.z-z)/q.s}}
+    B.x[2]=wrap(B.x[2]);const far=this.fix.some(q=>q.k==='line')&&Math.abs(wrap(B.x[2]-A.x[2]))>Math.max(20*D,4.5*Math.sqrt(A.P[2*(N+1)]));this.B=B;if(this.fix.some(q=>q.k==='stand'))this.hasPos=true;if(!this.D.on&&this.hasPos&&this.hasYaw)this.snap();
+    for(const q of this.fix){const X=B.x,c=Math.cos(X[2]),s=Math.sin(X[2]),k=Math.exp(X[3]),x=X[0]-(q.ox*c-q.oz*s)*k,z=X[1]-(q.ox*s+q.oz*c)*k;q.r=q.k==='line'?Math.max(Math.abs(lineOff(q,x,z,X[2],X[7],X[8],X[9]))/q.s/1.3,Math.abs(X[7])/.4,Math.abs(X[8])/.75):q.yaw!=null?wrap(q.yaw-X[2])/q.s:q.k==='aim'?wrap(q.az+X[2]-Math.atan2(q.x-x,-(q.z-z)))/q.s:Math.hypot(q.x-x,q.z-z)/q.s;if(far)q.r=99}}
   snap(){const b=this.B.x,o=this.D;o.x=b[0];o.z=b[1];o.yaw=b[2];o.on=this.hasPos&&this.hasYaw}
   /* what is drawn: glides to the best estimate when the eye does not notice it, stays put when one stands and looks */
   show(dt,walk,turn){const o=this.D,b=this.B.x;let ex=b[0]-o.x,ez=b[1]-o.z,ey=wrap(b[2]-o.yaw),e=Math.hypot(ex,ez);if(e>60){this.snap();return o}let kp,ky;
@@ -223,10 +235,10 @@ class Place{
     o.x+=ex*kp;o.z+=ez*kp;o.yaw=wrap(o.yaw+ey*ky);return o}
   /* spread of the direction in which a thing at x z is drawn (radians), and of the place (m) and turn */
   seen(x,z){const f=this.B,dx=x-f.x[0],dz=z-f.x[1],d2=Math.max(25,dx*dx+dz*dz),H=[dz/d2,-dx/d2,-1,0,0,0,0];let v=0;for(let i=0;i<3;i++)for(let j=0;j<3;j++)v+=H[i]*H[j]*f.P[i*N+j];const o=this.D,b=f.x,e=wrap(Math.atan2(x-o.x,o.z-z)-o.yaw-Math.atan2(dx,-dz)+b[2]);return Math.sqrt(Math.max(0,v)+e*e)}
-  get sp(){return Math.sqrt(this.B.P[0]+this.B.P[8])}
-  get sy(){return Math.sqrt(this.B.P[16])}
+  get sp(){return Math.sqrt(this.B.P[0]+this.B.P[N+1])}
+  get sy(){return Math.sqrt(this.B.P[2*(N+1)])}
 }
-return{Place,wrap}})();
+return{Place,wrap,lineOff}})();
 
 (async()=>{'use strict';
 /* Showroom on site: the camera picture with the planned showroom drawn in their surveyed place.
@@ -281,7 +293,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const DB=await(async()=>{const el=$('data'),s=el.textContent.trim(),un=t=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(t);const c=atob(t),b=new Uint8Array(c.length);for(let i=0;i<b.length;i++)b[i]=c.charCodeAt(i);return b};el.textContent='';let l;
   if(s)l=[un(s)];                   // everything in one file
   else for(let k=0;;k++)try{        // beside the page: show how much has arrived, try again when the signal drops
-    const r=await(k?fetch('data.json?v=d6d880bb',{cache:'reload'}):window.VLDATA||fetch('data.json?v=d6d880bb'));if(!r.ok)throw new Error('answer '+r.status);
+    const r=await(k?fetch('data.json?v=3d1f1920',{cache:'reload'}):window.VLDATA||fetch('data.json?v=3d1f1920'));if(!r.ok)throw new Error('answer '+r.status);
     const rd=r.body.getReader(),all=+el.dataset.size,b=[];let n=0,p0=-1;
     for(;;){const{done,value}=await rd.read();if(done)break;b.push(value);n+=value.length;const p=Math.min(99,Math.floor(n/all*100));if(p!==p0){p0=p;$('goT').textContent='Loading the showroom '+p+'%'}}
     l=JSON.parse(await new Blob(b).text()).map(un);break}
@@ -439,7 +451,7 @@ function placeHere(){const h=S.here,a=h.az,r=a+h.turn*RAD,X=new T.Vector3(Math.c
   hereMat.makeBasis(X,new T.Vector3(0,1,0),Z).setPosition(c);shade.one.matrix.copy(hereMat);const p=c.clone().addScaledVector(X,-CTR[0]).addScaledVector(Z,-CTR[1]);hereMat.setPosition(p.x,0,p.z);one.A.matrix.copy(hereMat);S.here.c=[c.x,c.z]}
 function show(){
   const ph=S.bg==='photo',here=S.plan==='here',real=!ph&&!here,st=(S.street||!!S.in)&&real;
-  for(const b of BL)b.o.visible=real&&(b.t==='A'||st)&&(S.bg!=='video'||!S.sensor||S.plan==='in'||!!TK.P.D.on);$('stick').hidden=S.plan!=='in';lens();one.A.visible=here&&!ph;U.uClip.value=here?.0:-99;if(here)placeHere();
+  for(const b of BL)b.o.visible=real&&(b.t==='A'||st)&&(S.bg!=='video'||!S.sensor||S.plan==='in'||!!TK.P.D.on&&!(S.line&&EX.k!=='hand'));$('stick').hidden=S.plan!=='in';lens();one.A.visible=here&&!ph;U.uClip.value=here?.0:-99;if(here)placeHere();
   shade.new.visible=real&&!st;U.uLamp.value=S.in?.02:.045;U.uIn.value=S.in&&real?.62:0;shade.one.visible=here&&!ph;const sky=S.bg==='sky';dome.visible=sky;today.visible=sky&&!here;for(const m of[shade.new,shade.one])m.material.uniforms.uDark.value=S.bg==='video'?.85:1;
   const key=!real?'':st?'street':'new';if(key&&key!==show.key){show.key=key;buildLand(key)}
   for(const m of land){m.material=sky?landMat:hideMat;m.visible=real&&(sky||S.hills&&S.plan!=='in');m.position.y=sky?-.03:-.12}flatG.visible=here&&sky;
@@ -468,7 +480,7 @@ function compass(h,acc,a,b,g,abs){  // only when the phone is tilted so that its
 const cq=new T.Quaternion(),cp=new T.Vector3(),rq=new T.Quaternion(),one1=new T.Vector3(1,1,1),fw=new T.Vector3();
 function poseAt(t,q){if(!hist.length)return false;let i=hist.length-1;if(t>=hist[i].t){q.copy(hist[i].q);return true}while(i>0&&hist[i-1].t>t)i--;if(i===0){q.copy(hist[0].q);return true}const a=hist[i-1],b=hist[i];q.copy(a.q).slerp(b.q,(t-a.t)/Math.max(1,b.t-a.t));return true}
 function pose(now,dt){
-  if(S.bg==='photo')return;if(S.plan==='in'){inPose((S.bg==='video'&&now-vt.t<160?vt.t:now),dt);return}if(tkOn()){tkPose();return}
+  if(S.bg==='photo')return;if(S.plan==='in'){inPose((S.bg==='video'&&now-vt.t<160?vt.t:now),dt);return}if(tkOn()){if(TK.fz){if(TK.fz.pose)return;TK.fz.pose=1}tkPose();return}
   if(S.sensor&&poseAt((S.bg==='video'&&now-vt.t<160?vt.t:now)-S.delay*1e3,cq)){S.yaw=wrap(S.yaw+wrap(S.yawT-S.yaw)*(1-Math.exp(-dt/.3)));cq.premultiply(rq.setFromAxisAngle(up,-(S.plan==='here'?0:S.yaw)))}
   else cq.setFromEuler(eul.set(look.el,-look.az,0,'YXZ'));
   fw.set(0,0,-1).applyQuaternion(cq);S.az=Math.atan2(fw.x,-fw.z);S.el=Math.asin(clamp(fw.y,-1,1));if(S.pitch&&S.plan!=='here')cq.premultiply(rq.setFromAxisAngle(new T.Vector3(Math.cos(S.az),0,Math.sin(S.az)),S.pitch));
@@ -492,7 +504,7 @@ const tkOn=()=>S.bg==='video'&&!!TK.q;
 /* surveyed ground as the tracker sees it: 0 under its start */
 function tkGround(){const D=TK.P.D,p=TK.tr.p;if(S.plan!=='new'||!D.on)return null;const c=Math.cos(D.yaw),s=Math.sin(D.yaw),px=p[0],pz=p[2],X=D.x,Z=D.z,f=(x,z)=>groundAt(X+(x-px)*c-(z-pz)*s,Z+(x-px)*s+(z-pz)*c),g0=f(0,0);return(x,z)=>f(x,z)-g0}
 function tkNew(w,h){const o=TK.tr,known=S.fovSrc==='measured';TK.tr=new Track.Tracker(w,h,Math.max(w,h)/2/Math.tan(S.fov*RAD/2),{sf:known?.015:.05,td:clamp(S.delay,.01,.12),eye:S.eye-.05});if(o)TK.tr.C.set(o.C);TK.last=[0,0,0]}
-function tkRestart(){const had=TK.P.fix.length;TK.tr=null;TK.q=null;TK.P=new Place.Place();TK.y=null;TK.cT=0;if(S.pos.src==='map'&&S.pos.has&&!gps.want)TK.P.add({k:'stand',x:S.pos.x,z:S.pos.z,s:2.5});else if(gps.last&&gps.raw&&performance.now()-gps.t<15e3)TK.P.gps(gps.raw[0],gps.raw[1],gps.raw[2],performance.now()/1e3);if(had)toast('Line up again for the exact place.')}
+function tkRestart(){AU.miss=AU.run=0;AU.on=false;ST.i=0;EX.clash=false;const had=TK.P.fix.length;TK.tr=null;TK.q=null;TK.P=new Place.Place();TK.y=null;TK.cT=0;if(S.pos.src==='map'&&S.pos.has&&!gps.want)TK.P.add({k:'stand',x:S.pos.x,z:S.pos.z,s:2.5});else if(gps.last&&gps.raw&&performance.now()-gps.t<15e3)TK.P.gps(gps.raw[0],gps.raw[1],gps.raw[2],performance.now()/1e3);if(had)toast('Line up again for the exact place.')}
 function trackFrame(t){
   const vw=video.videoWidth,vh=video.videoHeight;if(!vw||video.readyState<2||hist.length<10)return false;const w=vw>vh?384:216,h=vw>vh?216:384;
   if(sm.width!==w||sm.height!==h){sm.width=w;sm.height=h;sx.imageSmoothingQuality='high';TK.tr=null_(w,h)}
@@ -512,7 +524,7 @@ function trackFrame(t){
   const D=P.D;S.yawSrc=P.hasYaw?'track':'';if(P.hasPos){const s=S.pos;s.has=true;s.x=D.on?D.x:P.B.x[0];s.z=D.on?D.z:P.B.x[1];s.src=P.fix.some(f=>f.k==='stand')?'exact':gps.want?'gps':'map';s.acc=P.sp*1.4;s.show={x:s.x,z:s.z,y:groundAt(s.x,s.z)}}
   // the lens, learned from the picture
   const fov=2*Math.atan(Math.max(vw,vh)*k/2/tr.f)*DEG;if(tr.kf.length>5&&tr.bas>30){S.delay=tr.td;if(Math.abs(fov-S.fov)>.02){S.fov=fov;S.fovSrc='measured';lens()}if(performance.now()-TK.lens>4e3){TK.lens=performance.now();mem.set('lens',{k:screen.width+'x'+screen.height,fov:S.fov,delay:clamp(S.delay,0,.2),src:'measured'})}}
-  TK.ms+=(performance.now()-c0-TK.ms)*.05;if(S.sunFind)findSun(d,w,h);if(window.__tk)window.__tk(d,w,h);return true}
+  TK.ms+=(performance.now()-c0-TK.ms)*.05;if(TK.want)grab();try{street(performance.now())}catch(e){AU.err=String(e)}if(S.sunFind)findSun(d,w,h);if(window.__tk)window.__tk(d,w,h);return true}
 function null_(w,h){tkNew(w,h);return TK.tr}
 /* really standing in the showroom's place: ground floor, or the step one stands on */
 const floorAt=(x,z)=>{const[a,b]=toM(x,z),y=footM(a,b,.55,.6);if(y!=null)TK.fl=y;return TK.fl==null?.55:TK.fl};
@@ -522,12 +534,12 @@ function tkPose(){const D=TK.P.D,here=S.plan==='here';if(here){if(!S.here.set){f
   const want=(here?0:S.in?WM[13]+floorAt(cp.x,cp.z):groundAt(cp.x,cp.z))+S.eye-TK.p[1];if(TK.y==null||Math.abs(want-TK.y)>8)TK.y=want;else TK.y+=(want-TK.y)*(1-Math.exp(-(TK.dt||.033)/1.6));cp.y=TK.y+TK.p[1];
   fw.set(0,0,-1).applyQuaternion(cq);S.az=Math.atan2(fw.x,-fw.z);S.el=Math.asin(clamp(fw.y,-1,1));camera.matrix.compose(cp,cq,one1);camera.updateMatrixWorld(true)}
 /* how far the showroom may be from its true place in the picture, metres */
-const offBy=()=>{const b=BL[0],p=S.pos,d=Math.max(20,Math.hypot(b.cx-p.x,b.cz-p.z)),P=TK.P;return Math.max(.5,1.5*P.seen(b.cx,b.cz)*d)};
+const offBy=()=>{const b=BL[0],p=S.pos,d=Math.max(20,Math.hypot(b.cx-p.x,b.cz-p.z)),P=TK.P;return Math.max(EX.clash?10:.5,1.5*P.seen(b.cx,b.cz)*d)};
 /* ---- the camera picture, drawn in the same canvas */
 const bgT=new T.Texture(video);bgT.isVideoTexture=true;bgT.update=()=>{};bgT.generateMipmaps=false;bgT.minFilter=bgT.magFilter=T.LinearFilter;bgT.wrapS=bgT.wrapT=T.ClampToEdgeWrapping;
 const bgM=new T.ShaderMaterial({uniforms:{t:{value:bgT},s:{value:new T.Vector2(1,1)}},depthTest:false,depthWrite:false,vertexShader:'uniform vec2 s;varying vec2 v;void main(){v=.5+position.xy*.5*s;gl_Position=vec4(position.xy,1.,1.);}',fragmentShader:'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}'});
 const bgQ=new T.Mesh(new T.PlaneGeometry(2,2),bgM);bgQ.frustumCulled=false;bgQ.renderOrder=-100;bgQ.visible=false;scene.add(bgQ);
-function bgFrame(){const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;const k=vw+'x'+vh;if(TK.bg!==k){if(TK.bg)bgT.dispose();TK.bg=k}bgT.needsUpdate=true;const s=Math.max(S.W/vw,S.H/vh);bgM.uniforms.s.value.set(S.W/(vw*s),S.H/(vh*s));bgQ.visible=true}
+function bgFrame(){if(TK.fz){if(TK.fz.bg)return;TK.fz.bg=1}const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;const k=vw+'x'+vh;if(TK.bg!==k){if(TK.bg)bgT.dispose();TK.bg=k}bgT.needsUpdate=true;const s=Math.max(S.W/vw,S.H/vh);bgM.uniforms.s.value.set(S.W/(vw*s),S.H/(vh*s));bgQ.visible=true}
 
 /* ------------------------------------------------------------------ walking through the rooms */
 const WK=(()=>{const w=H.walk;return{...w,d:w.d.map(i16)}})(),WM=(()=>{const m=BL[0].M;return m})();
@@ -635,6 +647,7 @@ function hud(now){
   else if(S.plan==='in')say('Inside, '+floorName(),S.sensor?(tkOn()?'Walk, or use the round control. ':'Use the round control. ')+'Turn yourself to look around.':'Use the round control. Drag to look around.');
   else if(here)say('Showroom, '+metres(Math.max(0,hereD()-28)),S.sensor?'Slide it with one finger. Up is farther away.':'Drag to look around.');
   else if(tkOn()&&TK.tr&&TK.tr.lost>40)say('The camera sees too little','Point it at trees, the ground or buildings.');
+  else if(AU.miss>7&&AU.run<4&&TK.P.fix.some(f=>f.k==='line'))say('The street lines may not fit','Open Line up: the white lines must lie on the real ones. If not, tap Start again.');
   else if(!p.has)say('Where are you standing?','Tap Position.');
   else if(near&&near.d>1500)say('You are '+metres(near.d)+' from the site','The showroom only shows when you are near. Tap Position to choose a place on the map.');
   else if(S.in)say('You are inside the showroom','For the other floors tap Showroom, then Walk inside.');
@@ -683,10 +696,10 @@ $('paste').onsubmit=e=>{e.preventDefault();const v=parseLL($('ll').value);if(!v|
 
 /* ------------------------------------------------------------------ panels */
 const SH={Map:'bMap',Line:'bLine',Light:'bLight',Plan:'bPlan',Info:'',Photo:''};
-function closeSheets(){for(const k in SH){$('s'+k).hidden=true;if(SH[k])$(SH[k]).setAttribute('aria-expanded','false')}if(S.line){S.line=false;S.sunFind=false;$('cross').hidden=true;$('sun').hidden=true;guides.visible=false;gl.style.opacity=S.see}mv.pin=null;hudT=0}
+function closeSheets(){for(const k in SH){$('s'+k).hidden=true;if(SH[k])$(SH[k]).setAttribute('aria-expanded','false')}if(S.line){S.line=false;stUp(false);setTimeout(show,0);S.sunFind=false;$('cross').hidden=true;$('sun').hidden=true;guides.visible=false;gl.style.opacity=S.see}mv.pin=null;hudT=0}
 function openSheet(k){const was=!$('s'+k).hidden;closeSheets();if(was)return;$('s'+k).hidden=false;if(SH[k])$(SH[k]).setAttribute('aria-expanded','true');
   if(k==='Map'){if(S.plan!=='new'){S.plan='new';show();panel()}const l=planList().filter(b=>b.fp),c=l.flatMap(b=>b.fp).concat(S.pos.has&&Math.hypot(S.pos.x,S.pos.z)<450?[[S.pos.x,S.pos.z]]:H.spot.map(s=>[s[1],s[2]]));$('sMap').offsetHeight;const b=$('mapbox').getBoundingClientRect(),x=c.map(v=>v[0]),z=c.map(v=>v[1]),x0=Math.min(...x)-10,x1=Math.max(...x)+10,z0=Math.min(...z)-12,z1=Math.max(...z)+12;mv.k=clamp(Math.min(b.width/(x1-x0),b.height/(z1-z0)),.4,5);mv.x=(x0+x1)/2;mv.z=(z0+z1)/2;mapState();mapSize()}
-  if(k==='Line'){if(S.plan!=='new'||S.bg!=='video'){closeSheets();toast(S.bg!=='video'?'Line up needs the camera picture.':'Line up is for the real place. Choose In its place first.');return}S.line=true;guides.visible=true;gl.style.opacity=Math.min(S.see,.7);$('fov').value=S.fov;S.sunFind=false;exact()}
+  if(k==='Line'){if(S.plan!=='new'||S.bg!=='video'){closeSheets();toast(S.bg!=='video'?'Line up needs the camera picture.':'Line up is for the real place. Choose In its place first.');return}S.line=true;ST.i=stNext();guides.visible=true;show();gl.style.opacity=tkOn()?1:Math.min(S.see,.7);$('fov').value=S.fov;S.sunFind=false;exact()}
   if(k==='Plan'||k==='Light')panel()}
 for(const k in SH)if(SH[k])$(SH[k]).onclick=()=>openSheet(k);$('radar').onclick=()=>openSheet('Map');$('bInfo').onclick=()=>openSheet('Info');document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheets);
 const lineText=()=>'Drag the picture until the lines lie on the real ones. White: painted lines of the Autopista and nearby roofs at ground level. Blue: the white entrance wall, tall at its road end. Yellow: surveyed outline of the showroom.';
@@ -697,20 +710,64 @@ const turnBy=(a,live)=>{if(tkOn()){const P=TK.P;if(!P.D.on)return;P.D.yaw=wrap(P
 $('nL').onclick=()=>turnBy(-.3*RAD);$('nR').onclick=()=>turnBy(.3*RAD);
 $('fov').oninput=e=>{S.fov=+e.target.value;S.fovSrc='hand';mem.set('lens',{k:screen.width+'x'+screen.height,fov:S.fov,delay:S.delay,src:'hand'});fovText();lens()};
 
+/* ------------------------------------------------------------------ lock to the street: tap its painted edge lines and the ends of the white wall */
+const RL=H.road,RMID=[-20,-51],camY=(x,z)=>groundAt(x,z)+S.eye,STEP=[['Street line, this side',0,2],['Wall, road end','a0',1],['Wall, gate end','a1',1],['Street line, far side',1,2]],ST={i:0},FZ=document.createElement('canvas'),fzx=FZ.getContext('2d',{willReadFrequently:true}),lo=$('loupe'),lox=lo.getContext('2d');
+const stN=i=>TK.P.fix.filter(f=>f.st===i).length,stNext=()=>{for(let k=0;k<STEP.length;k++)if(stN(k)<STEP[k][2])return k;return 0};
+/* the very picture the tracker used is kept while the finger is down */
+function grab(){const vw=video.videoWidth,vh=video.videoHeight;if(FZ.width!==vw||FZ.height!==vh){FZ.width=vw;FZ.height=vh}fzx.drawImage(video,0,0);const s=Math.max(S.W/vw,S.H/vh);TK.fz={R:Float64Array.from(TK.tr.R),f:TK.tr.f/TK.k,s,vw,vh,pose:0,bg:0};TK.want=false;if(ST.pt)aimAt()}
+const grey=(x,y,w,h)=>{const d=fzx.getImageData(x,y,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;return g};
+/* a painted line close to the finger: bright, narrow, straight */
+/* direction in the picture that the known line should have near this spot, from the present place and turn */
+function lineDir(L,u,v,z){const b=TK.P.B.x,c=Math.cos(b[2]),s=Math.sin(b[2]),cy=camY(b[0],b[1]),R=z.R,pr=q=>{const dx=q[0]-b[0],dy=q[1]-cy,dz=q[2]-b[1],a=dx*c+dz*s,e=-dx*s+dz*c,k=R[2]*a+R[5]*dy+R[8]*e;return k>-1.5?null:[z.vw/2-z.f*(R[0]*a+R[3]*dy+R[6]*e)/k,z.vh/2+z.f*(R[1]*a+R[4]*dy+R[7]*e)/k]};let bd=1e9,r=null;
+  for(let i=0;i+1<L.length;i++)for(let k=0;k<8;k++){const m=t=>L[i].map((w,j)=>lerp(w,L[i+1][j],t)),A=pr(m(k/8)),B=pr(m((k+1)/8));if(!A||!B)continue;const d=Math.hypot((A[0]+B[0])/2-u,(A[1]+B[1])/2-v);if(d<bd){bd=d;r=Math.atan2(B[1]-A[1],B[0]-A[0])}}return bd<z.vw*.6?r:null}
+function snapLine(u,v,z,L){const dir=lineDir(L,u,v,z);const n=141,h=70,x0=Math.round(u)-h,y0=Math.round(v)-h;if(x0<0||y0<0||x0+n>z.vw||y0+n>z.vh)return null;const g=grey(x0,y0,n,n),at=(x,y)=>{const i=x|0,j=y|0,a=x-i,b=y-j,k=j*n+i;return(g[k]*(1-a)+g[k+1]*a)*(1-b)+(g[k+n]*(1-a)+g[k+n+1]*a)*b},Rm=Math.min(19,Math.max(8,15/z.s));let best=0,B=null;
+  for(let a=0;a<180;a+=5){if(dir!=null){let q=(a*RAD-dir)%Math.PI;q=Math.abs(q);q=Math.min(q,Math.PI-q);if(q>24*RAD)continue}const c=Math.cos(a*RAD),s=Math.sin(a*RAD);for(let o=-Rm;o<=Rm;o+=1)for(const w of[3,6]){let m=0,pos=0;for(let t=-42;t<=42;t+=6){const x=h-s*o+c*t,y=h+c*o+s*t,r=Math.min(at(x,y)-at(x-s*w,y+c*w),at(x,y)-at(x+s*w,y-c*w));m+=clamp(r,-20,30);if(r>2)pos++}m/=15;if(pos<11)continue;const q=m*(1-.35*Math.abs(o)/Rm);if(q>best){best=q;B=[x0+h-s*o,y0+h+c*o,c,s]}}}
+  return best>5?B:null}
+function aimAt(){const z=TK.fz,p=ST.pt;if(!z||!p)return;let u=(p[0]-S.W/2)/z.s+z.vw/2,v=(p[1]-S.H/2)/z.s+z.vh/2;const ln=typeof STEP[ST.i][1]==='number'?snapLine(u,v,z,RL[STEP[ST.i][1]]):null;ST.hit=ln?[ln[0],ln[1],true]:[u,v,false];
+  const W=lo.width,k=3*W/140/z.s,x=lox;x.setTransform(1,0,0,1,0,0);x.fillStyle='#141a1b';x.fillRect(0,0,W,W);const r=W/2/(k*z.s)*z.s/1;x.imageSmoothingEnabled=true;const q=W/k/2;x.drawImage(FZ,u-q,v-q,2*q,2*q,0,0,W,W);x.lineWidth=2*W/140;
+  if(ln){const cx=W/2+(ln[0]-u)*k,cy=W/2+(ln[1]-v)*k;x.strokeStyle='#ffb648';x.beginPath();x.moveTo(cx-ln[2]*W,cy-ln[3]*W);x.lineTo(cx+ln[2]*W,cy+ln[3]*W);x.stroke()}x.strokeStyle=ln?'rgba(255,255,255,.7)':'#ffb648';x.beginPath();x.moveTo(W/2-W*.12,W/2);x.lineTo(W/2+W*.12,W/2);x.moveTo(W/2,W/2-W*.12);x.lineTo(W/2,W/2+W*.12);x.stroke();
+  const up_=p[1]>210;lo.hidden=false;lo.style.left=clamp(p[0]-70,8,S.W-148)+'px';lo.style.top=(up_?p[1]-190:p[1]+60)+'px'}
+const stDown=e=>{if(!tkOn()||!TK.P.hasPos||!TK.P.hasYaw){toast(!tkOn()?'The page needs the camera and the motion sensors for this.':!TK.P.hasPos?'First the place: wait for GPS or tap Position.':'First tilt the phone down a little, so it can read the compass.');return}ST.pt=[e.clientX,e.clientY];TK.want=true},stMove=e=>{if(ST.pt){ST.pt=[e.clientX,e.clientY];aimAt()}};
+function stUp(ok){const z=TK.fz,h=ST.hit;TK.want=false;TK.fz=null;ST.pt=ST.hit=null;lo.hidden=true;if(!ok||!z||!h)return;const x=(h[0]-z.vw/2)/z.f,y=-(h[1]-z.vh/2)/z.f,n=Math.hypot(x,y,1),d=rotV(z.R,[x/n,y/n,-1/n]),i=ST.i,a=STEP[i][1],P=TK.P;if(TK.P.fix.some(f=>f.st===i)&&stN(i)>=STEP[i][2]){const j=P.fix.findIndex(f=>f.st===i);P.fix.splice(j,1)}
+  let g;if(typeof a==='number')g=agree(P.add({k:'line',st:i,d,L:RL[a],cy:camY,mid:RMID,s:(h[2]?.18:.6)*RAD}),stN(i)>=STEP[i][2]?'Street line set.':'Good. Now the same line again, far from the first spot.');
+  else{const q=H.aim[+a[1]];g=agree(P.add({k:'aim',st:i,x:q[1],z:q[2],az:Math.atan2(d[0],-d[2]),s:Math.hypot(.5*RAD,q[3]/Math.max(4,Math.hypot(q[1]-S.pos.x,q[2]-S.pos.z)))}),'Wall end set.')}
+  if(g&&stN(i)>=STEP[i][2])ST.i=stNext();exact()}
+const rotV=(R,v)=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+const stText=()=>{const i=ST.i,l=TK.P.fix.filter(f=>f.k==='line').length,w=stN(1)+stN(2);if(l>=2&&w>=2)return'Locked to the street and the wall. The white lines should lie on the real ones. ';return i===0||i===3?'Touch the solid white line on the '+(i?'far side of the street':'showroom’s side of the street')+'. Stay off the road and look along it, not straight across. Touch one spot near you and one far away. Hold, slide to be exact, then lift. ':'Touch the foot of the white entrance wall at its '+(i===1?'end near the road':'end near the gate')+'. ';};
+/* ---- the street keeps correcting the place by itself: its lines are looked for again in the picture, close to where they should be */
+const SG=document.createElement('canvas'),sgx=SG.getContext('2d',{willReadFrequently:true}),AU={t:0,ok:0,no:0,last:0,run:0,miss:0};
+function street(now){const P=TK.P,tr=TK.tr;if(window.noAU||now-AU.t<700||TK.fz||S.plan!=='new'||!P.D.on||!TK.ok||tr.lost||Math.hypot(...tr.wc)>.6||!AU.on&&!(!EX.clash&&P.fix.filter(f=>f.k==='line').length>1&&P.fix.some(f=>f.k==='aim'||f.k==='stand'&&f.s<1)&&offBy()<3.5))return;AU.t=now;AU.on=true;
+  const vw=video.videoWidth,vh=video.videoHeight,q=Math.min(1,960/Math.max(vw,vh)),w=Math.round(vw*q),h=Math.round(vh*q),f=tr.f/TK.k*q;let I=null;const b=P.B.x,R=tr.R,c=Math.cos(b[2]),s=Math.sin(b[2]),cy=camY(b[0],b[1]),
+  see=(X,Y,Z)=>{const dx=X-b[0],dy=Y-cy,dz=Z-b[1],a=dx*c+dz*s,e=-dx*s+dz*c,p=R[0]*a+R[3]*dy+R[6]*e,r=R[1]*a+R[4]*dy+R[7]*e,z=R[2]*a+R[5]*dy+R[8]*e;return z>-3?null:[w/2-f*p/z,h/2+f*r/z,-z]},F=[];
+  for(const L of RL){let run=[],bst=[];for(let i=0;i+1<L.length;i++)for(let k=0;k<16;k++){const t=k/16,A=L[i],B=L[i+1],l=Math.hypot(B[0]-A[0],B[2]-A[2]),X0=lerp(A[0],B[0],t),Z0=lerp(A[2],B[2],t),es=b[8]+b[9]*((X0-RMID[0])*(B[0]-A[0])+(Z0-RMID[1])*(B[2]-A[2]))/l,X=X0-(B[2]-A[2])/l*es,Y=lerp(A[1],B[1],t)+b[7],Z=Z0+(B[0]-A[0])/l*es,p=see(X,Y,Z),m=20;
+      if(p&&p[2]<75&&p[0]>m&&p[1]>m&&p[0]<w-m&&p[1]<h-m){const e=see(X-(B[2]-A[2])/l*.075,Y,Z+(B[0]-A[0])/l*.075);run.push([p[0],p[1],Math.hypot(e[0]-p[0],e[1]-p[1])*2])}else run=[];if(run.length>bst.length)bst=run}
+    if(bst.length<6)continue;const A=bst[0],B=bst[bst.length-1],len=Math.hypot(B[0]-A[0],B[1]-A[1]);if(len<130*q*vh/960)continue;
+    if(!I){if(SG.width!==w||SG.height!==h){SG.width=w;SG.height=h}sgx.drawImage(video,0,0,w,h);const d=sgx.getImageData(0,0,w,h).data;I=new Uint8Array(w*h);for(let i=0;i<I.length;i++)I[i]=(d[i*4]*77+d[i*4+1]*151+d[i*4+2]*28)>>8}
+    // even steps along the drawn line, brightness across it
+    const n=48,Rg=Math.round(f*1.2*RAD),W=2*Rg+1,T_=new Float32Array(n*W),pt_=[];let j=0,acc=[0];for(let i=1;i<bst.length;i++)acc.push(acc[i-1]+Math.hypot(bst[i][0]-bst[i-1][0],bst[i][1]-bst[i-1][1]));const tot=acc[acc.length-1];
+    for(let i=0;i<n;i++){const t=tot*(i+.5)/n;while(j<acc.length-2&&acc[j+1]<t)j++;const k=(t-acc[j])/Math.max(1e-6,acc[j+1]-acc[j]),A=bst[j],B=bst[j+1],l=Math.hypot(B[0]-A[0],B[1]-A[1]),nx=-(B[1]-A[1])/l,ny=(B[0]-A[0])/l,x=lerp(A[0],B[0],k),y=lerp(A[1],B[1],k),wd=lerp(A[2],B[2],k),d=Math.max(2.5,wd*.8+1.5);pt_.push([x,y,nx,ny]);
+      const px=o=>{const X=x+nx*o,Y=y+ny*o;if(X<1||Y<1||X>w-3||Y>h-3)return 0;const i=X|0,j=Y|0,a=X-i,b=Y-j,k=j*w+i;return(I[k]*(1-a)+I[k+1]*a)*(1-b)+(I[k+w]*(1-a)+I[k+w+1]*a)*b};for(let o=-Rg;o<=Rg;o++){const m=px(o);T_[i*W+o+Rg]=clamp(Math.min(m-px(o-d),m-px(o+d)),-12,25)}}
+    const N2=W*W,sc=new Float32Array(N2);let bs=-99,ba=0,bb=0;for(let a=0;a<W;a++)for(let e=0;e<W;e++){let v=0;for(let i=0;i<n;i++)v+=T_[i*W+Math.round(a+(e-a)*(i+.5)/n)];v/=n;sc[a*W+e]=v;if(v>bs){bs=v;ba=a;bb=e}}
+    let s2=-99;for(let a=0;a<W;a++)for(let e=0;e<W;e++)if(Math.max(Math.abs(a-ba),Math.abs(e-bb))>4&&sc[a*W+e]>s2)s2=sc[a*W+e];let hit=0;for(let i=0;i<n;i++)if(T_[i*W+Math.round(ba+(bb-ba)*(i+.5)/n)]>2)hit++;
+    AU.last=[+bs.toFixed(1),+s2.toFixed(1),+(hit/n).toFixed(2),ba-Rg,bb-Rg];if(bs<4||bs<s2*1.35||hit<n*.72||ba<2||bb<2||ba>W-3||bb>W-3)continue;
+    for(const i of[Math.round(n*.12),Math.round(n*.88)]){const o=ba+(bb-ba)*(i+.5)/n-Rg,g=pt_[i],x=(g[0]+g[2]*o-w/2)/f,y=-(g[1]+g[3]*o-h/2)/f,m=Math.hypot(x,y,1);F.push({k:'line',d:rotV(R,[x/m,y/m,-1/m]),L,cy:camY,mid:RMID,s:.12*RAD})}}
+  if(I){if(F.length){AU.run++;AU.miss=0}else AU.miss++}
+  if(F.length){if(P.street(F))AU.ok++;else AU.no++}}
+
 /* ------------------------------------------------------------------ make it exact */
-const EX={k:'aim',i:0};
+const EX={k:'street',i:0};
 function crossY(){const r=$('sLine').getBoundingClientRect();return S.W>S.H?S.H*.45:Math.max(90,Math.min(S.H*.42,r.top*.62))}
 function exText(){const P=TK.P,n=P.fix.filter(f=>f.k!=='hand').length;return n?'Showroom within about '+offBy().toFixed(offBy()<3?1:0)+' m.':''}
-function exact(){const tk=tkOn(),k=EX.k;$('exSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===k)));$('handR').hidden=k!=='hand';const L=k==='aim'?H.aim:k==='stand'?H.stand:[];const c=$('picks');c.hidden=!L.length;c.replaceChildren(...L.map((q,i)=>{const b=document.createElement('button');b.type='button';b.textContent=q[0];b.setAttribute('aria-pressed',String(i===EX.i));b.onclick=()=>{EX.i=i;exact()};return b}));
-  $('did').hidden=k==='hand';$('did').textContent=k==='aim'?'It is in the cross':k==='stand'?'I am standing there':S.sunFind?'Looking for the sun…':'Find the sun';$('undo').hidden=!TK.P.fix.length;const x=$('cross');x.hidden=k!=='aim';x.style.top=crossY()+'px';
-  $('lineP').textContent=(k==='aim'?'Choose something real that you can see. Put the cross on its foot and tap the button. Two things far apart are best. ':k==='stand'?'Go to one of these points and hold the phone above it. Then aim at the other end of the wall. ':k==='sun'?'Point the phone at the sun. Look at the screen, not at the sun. ':'Drag left or right until the lines lie on the real ones. Blue: white entrance wall. White: road lines and roofs. Yellow: outline of the showroom. ')+exText();if(!tk)$('lineP').textContent='The page needs the camera and the motion sensors for this.';nudgeText();fovText()}
-function agree(q,what){const P=TK.P;if(P.fix.some(f=>Math.abs(f.r)>3.2)){P.undo();toast('That does not agree with the points before. Check the point and try again.',5200);exact();return false}toast(what);exact();hudT=0;return true}
-$('exSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{EX.k=b.dataset.v;EX.i=0;S.sunFind=false;$('sun').hidden=true;exact()});
+function exact(){const tk=tkOn(),k=EX.k;guides.visible=S.line&&(k!=='street'||TK.P.fix.filter(f=>f.k==='line').length>1);$('exSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===k)));$('handR').hidden=k!=='hand';const L=k==='street'?STEP:k==='aim'?H.aim:k==='stand'?H.stand:[];const c=$('picks');c.hidden=!L.length;c.replaceChildren(...L.map((q,i)=>{const b=document.createElement('button');b.type='button';b.textContent=(k==='street'&&stN(i)>=q[2]?'✓ ':'')+q[0];b.setAttribute('aria-pressed',String(i===(k==='street'?ST.i:EX.i)));b.onclick=()=>{if(k==='street')ST.i=i;else EX.i=i;exact()};if(k==='street'&&i===ST.i)setTimeout(()=>{c.scrollLeft=b.offsetLeft-c.offsetLeft-12},0);return b}));
+  $('did').hidden=k==='hand'||k==='street';$('did').textContent=k==='aim'?'It is in the cross':k==='stand'?'I am standing there':S.sunFind?'Looking for the sun…':'Find the sun';$('undo').hidden=!TK.P.fix.length;const x=$('cross');x.hidden=k!=='aim';x.style.top=crossY()+'px';
+  $('lineP').textContent=(k==='street'?stText():k==='aim'?'Choose something real that you can see. Put the cross on its foot and tap the button. Two things far apart are best. ':k==='stand'?'Go to one of these points and hold the phone above it. Then aim at the other end of the wall. ':k==='sun'?'Point the phone at the sun. Look at the screen, not at the sun. ':'Drag left or right until the lines lie on the real ones. Blue: white entrance wall. White: road lines and roofs. Yellow: outline of the showroom. ')+exText();if(!tk)$('lineP').textContent='The page needs the camera and the motion sensors for this.';nudgeText();fovText()}
+function agree(q,what){const P=TK.P;if(P.fix.some(f=>Math.abs(f.r)>3.2)){const last=P.fix[P.fix.length-1],li=P.fix.some(f=>f.k==='line'&&f!==last);P.undo();EX.clash=true;AU.on=false;toast(li&&last.k!=='line'?'The wall and the street line do not agree. Try this point again. If it happens twice, tap Start again: maybe the other street line was touched.':'That does not agree with the points before. Check the point and try again.',7000);exact();return false}EX.clash=false;toast(what);setTimeout(()=>{if(S.line&&!ST.pt)exact()},1800);exact();hudT=0;return true}
+$('exSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{EX.k=b.dataset.v;EX.i=0;show();S.sunFind=false;$('sun').hidden=true;exact()});
 $('did').onclick=()=>{if(!tkOn())return;const P=TK.P;if(EX.k==='sun'){if(sunNow.el<4*RAD){toast('The sun is too low. Use the white wall instead.');return}S.sunFind=!S.sunFind;sunHit.length=0;exact();return}
   if(EX.k==='stand'){const q=H.stand[EX.i];gps.want=true;agree(P.add({k:'stand',x:q[1],z:q[2],s:Math.hypot(.35,q[3])}),'Your place is set.');return}
   const q=H.aim[EX.i],R=TK.tr.R,x=0,y=(S.H/2-crossY())/S.f,az=Math.atan2(R[0]*x+R[1]*y-R[2],-(R[6]*x+R[7]*y-R[8]));if(!P.hasPos){toast('First the place: wait for GPS, tap Position or stand on a known point.');return}
   const d=Math.max(4,Math.hypot(q[1]-S.pos.x,q[2]-S.pos.z));agree(P.add({k:'aim',x:q[1],z:q[2],az,s:Math.hypot(.35*RAD,q[3]/d)}),'Lined up with: '+q[0].toLowerCase()+'.')};
-$('undo').onclick=()=>{TK.P.undo();toast('Last point removed.');exact()};
+$('undo').onclick=()=>{AU.miss=AU.run=0;AU.on=false;TK.P.undo();ST.i=stNext();toast('Last point removed.');exact()};
 const readAgain=()=>{S.yawSrc='';comp.d.length=0;comp.prog=0;comp.since=0;comp.lean=0;hudT=0};
 $('useComp').onclick=()=>{comp.med=null;readAgain();tkRestart();closeSheets()};
 const segs=(id,get,set)=>{$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{set(b.dataset.v);panel()});segs.l.push(()=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===get()))))};segs.l=[];
@@ -725,12 +782,12 @@ function panel(){segs.l.forEach(f=>f());const h=S.plan==='here',wi=S.plan==='in'
 /* ------------------------------------------------------------------ fingers on the picture */
 const pt=new Map();let pin0=0;
 const hereNow=()=>{const h=S.here,c=h.c,e=camera.matrix.elements;if(!c||!tkOn())return;const dx=c[0]-e[12],dz=c[1]-e[14];const a=Math.atan2(dx,-dz);h.turn=Math.round(((h.turn+(h.az-a)*DEG+540)%360-180));h.ox=e[12];h.oz=e[14];h.az=a;h.dist=Math.hypot(dx,dz)};
-gl.addEventListener('pointerdown',e=>{if(S.plan==='here')hereNow();gl.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);if(!document.querySelector('.sheet:not([hidden])'))return;if(!S.line)closeSheets()});
-gl.addEventListener('pointermove',e=>{const p=pt.get(e.pointerId);if(!p||S.bg==='photo')return;const n=[e.clientX,e.clientY],dx=n[0]-p[0],dy=n[1]-p[1];
+gl.addEventListener('pointerdown',e=>{if(S.line&&EX.k==='street'){if(!ST.pt){gl.setPointerCapture(e.pointerId);ST.id=e.pointerId;stDown(e)}return}if(S.plan==='here')hereNow();gl.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);if(!document.querySelector('.sheet:not([hidden])'))return;if(!S.line)closeSheets()});
+gl.addEventListener('pointermove',e=>{if(ST.pt){if(e.pointerId===ST.id)stMove(e);return}const p=pt.get(e.pointerId);if(!p||S.bg==='photo')return;const n=[e.clientX,e.clientY],dx=n[0]-p[0],dy=n[1]-p[1];
   if(pt.size===2&&S.line&&!tkOn()){const o=[...pt.entries()].find(q=>q[0]!==e.pointerId)[1],a=Math.hypot(p[0]-o[0],p[1]-o[1]),b=Math.hypot(n[0]-o[0],n[1]-o[1]);const f=S.f*b/Math.max(a,1),vw=S.bg==='video'?video.videoWidth:S.W,vh=S.bg==='video'?video.videoHeight:S.H,s=Math.max(S.W/vw,S.H/vh);S.fov=clamp(2*Math.atan(Math.max(vw,vh)*s/2/f)*DEG,45,115);S.fovSrc='hand';$('fov').value=S.fov;fovText();lens()}
   else if(pt.size===1){const a=dx/S.f,b=dy/S.f;if(S.line&&S.sensor){if(EX.k==='hand')turnBy(a,true)}else if(S.plan==='in'&&S.sensor){IN.yaw=wrap(IN.yaw-a)}else if(S.plan==='here'&&S.sensor){S.here.az=wrap(S.here.az+a);S.here.dist=clamp(S.here.dist*Math.exp(-dy*.005),45,200);placeHere();fitShadow()}else if(!S.sensor){look.az=wrap(look.az-a);look.el=clamp(look.el+b,-1.3,1.3)}}
   pt.set(e.pointerId,n)});
-for(const t of['pointerup','pointercancel'])gl.addEventListener(t,e=>{pt.delete(e.pointerId);if(TK.hold&&!pt.size){TK.hold=false;TK.P.add({k:'hand',yaw:TK.P.D.yaw,s:.9*RAD,solo:true});exact()}});
+for(const t of['pointerup','pointercancel'])gl.addEventListener(t,e=>{if(ST.pt&&e.pointerId===ST.id){stUp(t==='pointerup');return}pt.delete(e.pointerId);if(TK.hold&&!pt.size){TK.hold=false;TK.P.add({k:'hand',yaw:TK.P.D.yaw,s:.9*RAD,solo:true});exact()}});
 
 /* ------------------------------------------------------------------ switching on */
 let perms=null,permOK=false,permMo=false,stream=null,lock=null;
