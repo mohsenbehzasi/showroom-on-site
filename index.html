@@ -126,9 +126,24 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #photo{inset:0!important;width:100%!important;height:100%!important;object-fit:cover;object-position:50% 0;transform:none!important}
+
+#cross{position:absolute;left:50%;width:0;height:0;z-index:4;pointer-events:none}
+#cross::before,#cross::after{content:"";position:absolute;background:#ffb648;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
+#cross::before{left:-26px;top:-1px;width:52px;height:2px}#cross::after{top:-26px;left:-1px;height:52px;width:2px}
+#picks{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}#picks[hidden]{display:none}#picks::-webkit-scrollbar{display:none}
+#picks button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(255,255,255,.28);background:transparent;color:inherit;font:inherit;font-weight:600}
+#picks button[aria-pressed=true]{background:#fff;color:#141a1b;border-color:#fff}
+
+#stick{position:absolute;left:calc(18px + var(--sal));bottom:calc(112px + var(--sab));width:124px;height:124px;border-radius:50%;background:rgba(17,22,24,.38);border:2px solid rgba(255,255,255,.55);touch-action:none;z-index:3}
+#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#rooms{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 12px}#rooms button{min-height:48px;border-radius:12px;background:rgba(255,255,255,.14);font-weight:600}#rooms button:active{background:rgba(255,255,255,.28)}
+#start .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-height:480px){#stick{bottom:calc(20px + var(--sab));width:108px;height:108px}}
+
+#bar #bLine.need{background:var(--act);color:#1a1408;text-shadow:none}
 </style>
 <script>
-window.VLDATA=fetch('data.json');VLDATA.catch(()=>{});
+window.VLDATA=fetch('data.json?v=d6d880bb');VLDATA.catch(()=>{});
 function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('note');n.classList.add('must');n.textContent='The page did not arrive completely. Check the signal and open it again.'})}
 </script>
 </head>
@@ -137,6 +152,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <video id="cam" playsinline muted autoplay hidden></video>
   <img id="photo" alt="" src="photo.jpg">
   <canvas id="gl"></canvas>
+  <div id="cross" hidden></div>
   <div id="lines"><div id="sun" hidden></div></div>
   <div id="tags" aria-hidden="true"></div>
   <div id="edge" hidden><svg viewBox="0 0 24 24" id="edgeA"><path d="M4 12h15M13 6l6 6-6 6"/></svg><span id="edgeT"></span></div>
@@ -147,6 +163,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
       <div id="say" role="status" aria-live="polite"></div>
       <button id="radar" aria-label="Open the site map"><canvas width="192" height="192"></canvas></button>
     </div>
+    <div id="stick" hidden role="application" aria-label="Walk"><i></i></div>
     <nav id="bar" aria-label="Camera tools">
       <button id="bMap" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>Position</button>
       <button id="bLine" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h4M17 12h4M7 9l-3 3 3 3M17 9l3 3-3 3"/></svg>Line up</button>
@@ -162,7 +179,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
       <h1>See it on the real land</h1>
       <p id="lead">Stand at the site and point your phone. The showroom appears in its surveyed place and at its true size.</p>
       <button class="btn main" id="go" disabled><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><span id="goT">Loading the showroom…</span></button>
-      <button class="btn soft" id="goHere" disabled>Try it where I am now</button>
+      <div class="two"><button class="btn soft" id="goIn" disabled>Walk inside</button><button class="btn soft" id="goHere" disabled>Try it here</button></div>
       <button class="btn text" id="goSky" disabled>Look around without the camera</button>
       <div class="note" id="note">Computer picture of the planned south entrance.</div>
     </div>
@@ -180,11 +197,14 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   </section>
 
   <section class="sheet" id="sLine" hidden aria-label="Line up">
-    <div class="hd"><h2>Line up with the land</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="hd"><h2>Make it exact</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="seg" id="exSeg"><button data-v="aim">Aim</button><button data-v="stand">Stand</button><button data-v="sun">Sun</button><button data-v="hand">By hand</button></div>
     <p id="lineP"></p>
-    <div class="nudge"><button id="nL" aria-label="Turn left a little"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="nT"></span><button id="nR" aria-label="Turn right a little"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div class="sl"><label for="fov">Lens</label><input type="range" id="fov" min="45" max="115" step=".5"><output id="fovO"></output></div>
-    <div class="two"><button class="btn soft" id="useSun">Use the sun</button><button class="btn soft" id="useComp">Use the compass</button></div>
+    <div id="picks"></div>
+    <div id="handR"><div class="nudge"><button id="nL" aria-label="Turn left a little"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="nT"></span><button id="nR" aria-label="Turn right a little"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div hidden><input type="range" id="fov" min="45" max="115" step=".5"><output id="fovO"></output></div></div>
+    <button class="btn main" id="did"></button>
+    <div class="two"><button class="btn soft" id="undo">Undo last</button><button class="btn soft" id="useComp">Start again</button></div>
   </section>
 
   <section class="sheet" id="sLight" hidden aria-label="Light">
@@ -196,8 +216,9 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
 
   <section class="sheet" id="sPlan" hidden aria-label="Showroom">
     <div class="hd"><h2>Showroom</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="seg" id="planSeg"><button data-v="new">In its place</button><button data-v="here">Where I am now</button></div>
+    <div class="seg" id="planSeg"><button data-v="new">In its place</button><button data-v="here">In front of me</button><button data-v="in">Walk inside</button></div>
     <p id="planP"></p>
+    <div id="rooms" hidden></div>
     <div class="sl" id="distR"><label for="dist">Distance</label><input type="range" id="dist" min="45" max="200" step="1"><output id="distO"></output></div>
     <div class="sl" id="turnR"><label for="turn">Turn</label><input type="range" id="turn" min="-180" max="180" step="5"><output id="turnO"></output></div>
     <button class="row" id="tStreet" role="switch"><span>Paving, lawns and signs<small>Covers the land you see with the finished ground</small></span><i class="sw"></i></button>
@@ -211,10 +232,10 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
     <div class="hd"><h2>How accurate is this?</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <p>The showroom comes from the project's 3D model of November 2026. Its place comes from a precise survey of the entrance wall. The ground comes from the land survey.</p>
     <p>The height is a design choice, not yet confirmed: level 0.00 is 34.30 m above sea level. The ground there today lies between about 31.8 and 36.8 m, so parts of the showroom stand in a cutting and parts on fill.</p>
-    <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. Line up corrects the direction: use the sun, the white entrance wall or the lines of the road.</p>
+    <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. The page follows the camera picture to hold the showroom still. Line up makes the place exact: stand at one end of the white entrance wall and aim at the other end, or use the sun.</p>
     <p>The nearby roofs and road lines were read from an aerial photo and can be 1 to 2 m off.</p>
     <p>A phone cannot tell that a tree stands in front, so the showroom is drawn over the trees. Plants, people and small objects are left out.</p>
-    <p>Stay off the road while you look at the screen. Use this to see and to show the project, not to set out construction.</p>
+    <p>Stay off the road while you look at the screen. Inside, shut doors let you through. Use this to see and to show the project, not to set out construction.</p>
     <p>Your camera picture and your position stay on your phone. Nothing is sent or stored elsewhere.</p>
     <p>Map data: © OpenStreetMap contributors (ODbL). House outlines: Microsoft building footprints (ODbL). Far ground: Copernicus GLO-30, © DLR and Airbus, provided under Copernicus by the EU and ESA. Surfaces: ambientCG and Poly Haven (CC0). 3D: three.js (MIT).</p>
   </section>
@@ -229,8 +250,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <div id="toast" hidden role="status"></div>
   <div id="flash"></div>
 </div>
-<script type="text/plain" id="data" data-size="5622903"></script>
+<script type="text/plain" id="data" data-size="8873079"></script>
 <script defer src="three.min.js" onerror="noNet()"></script>
-<script defer src="main.js" onerror="noNet()"></script>
+<script defer src="main.js?v=d6d880bb" onerror="noNet()"></script>
 </body>
 </html>
