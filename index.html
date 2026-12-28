@@ -144,9 +144,12 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 
 #loupe{position:absolute;width:140px;height:140px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.5);z-index:6;pointer-events:none}
 #exSeg button{padding-left:4px;padding-right:4px;font-size:15px}
+
+#kStep{position:absolute;left:14px;right:14px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:5;background:rgba(18,24,26,.86);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;color:#fff}
+#kStep[hidden]{display:none}#kStep p{margin:0;font-size:15px;line-height:1.35}#kStep button{min-height:48px;border-radius:13px;font-size:16px;font-weight:600;border:0}#kOk{background:#ffb648;color:#1a1405}#kNo{background:rgba(255,255,255,.14);color:#fff}
 </style>
 <script>
-window.VLDATA=fetch('data.json?v=d13ba59f');VLDATA.catch(()=>{});
+window.VLDATA=fetch('data.json?v=3678b7ef');VLDATA.catch(()=>{});
 function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('note');n.classList.add('must');n.textContent='The page did not arrive completely. Check the signal and open it again.'})}
 </script>
 </head>
@@ -156,6 +159,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <img id="photo" alt="" src="photo.jpg">
   <canvas id="gl"></canvas>
   <div id="cross" hidden></div>
+  <div id="kStep" hidden><p>Stand on the pale kerb on the left side, look at the red roof, then tap.</p><button id="kOk" type="button">I am standing on the kerb</button><button id="kNo" type="button">Skip, show the showroom</button></div>
   <canvas id="loupe" width="280" height="280" hidden></canvas>
   <div id="lines"><div id="sun" hidden></div></div>
   <div id="tags" aria-hidden="true"></div>
@@ -256,6 +260,6 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
 </div>
 <script type="text/plain" id="data" data-size="8874935"></script>
 <script defer src="three.min.js" onerror="noNet()"></script>
-<script defer src="main.js?v=d13ba59f" onerror="noNet()"></script>
+<script defer src="main.js?v=3678b7ef" onerror="noNet()"></script>
 </body>
 </html>
