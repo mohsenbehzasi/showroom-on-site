@@ -90,7 +90,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .nudge button{height:48px;border-radius:13px;background:rgba(255,255,255,.15);display:grid;place-items:center}
 .nudge button:active{background:rgba(255,255,255,.3)}
 .nudge button svg{width:24px;height:24px}
-#sLine{padding-bottom:calc(12px + var(--sab))}#sLine .hd{min-height:44px}#sLine p{font-size:14px;line-height:1.35}#sLine .sl{min-height:44px;border-top:0}#sLine .two{margin-top:6px}#sLine .btn{min-height:46px;font-size:16px}#sLine .nudge{margin-top:8px}#sLine .nudge button{height:44px}
+#sLine{padding-bottom:calc(12px + var(--sab))}#sLine .hd{min-height:44px}#sLine p{font-size:14px;line-height:1.35}#sLine .sl{min-height:44px;border-top:0}#sLine .two{margin-top:6px}#sLine .btn{min-height:46px;font-size:16px}#sLine .nudge{margin-top:8px}#handR{margin-bottom:10px}#sLine .nudge button{height:44px}
 #sInfo p+h2,#sInfo p+p{margin-top:12px}#sInfo h2{font-size:17px}
 /* map: light, so it can be read in full sun */
 #sMap{top:0;max-height:none;max-width:none;border-radius:0;background:var(--paper);color:var(--pink);padding:calc(6px + var(--sat)) 0 0;display:flex;flex-direction:column;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:hidden}
@@ -149,7 +149,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 #kStep[hidden]{display:none}#kStep p{margin:0;font-size:15px;line-height:1.35}#kStep button{min-height:48px;border-radius:13px;font-size:16px;font-weight:600;border:0}#kOk{background:#ffb648;color:#1a1405}#kNo{background:rgba(255,255,255,.14);color:#fff}
 </style>
 <script>
-window.VLDATA=fetch('data.json?v=90804031');VLDATA.catch(()=>{});
+window.VLDATA=fetch('data.json?v=e5345985');VLDATA.catch(()=>{});
 function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('note');n.classList.add('must');n.textContent='The page did not arrive completely. Check the signal and open it again.'})}
 </script>
 </head>
@@ -159,7 +159,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <img id="photo" alt="" src="photo.jpg">
   <canvas id="gl"></canvas>
   <div id="cross" hidden></div>
-  <div id="kStep" hidden><p>Stand on the pale kerb on the left side, look at the red roof, then tap.</p><button id="kOk" type="button">I am standing on the kerb</button><button id="kNo" type="button">Skip, show the showroom</button></div>
+  <div id="kStep" hidden><p id="kStepP"></p><button id="kOk" type="button">Set it by hand</button><button id="kNo" type="button">Show it anyway</button></div>
   <canvas id="loupe" width="280" height="280" hidden></canvas>
   <div id="lines"><div id="sun" hidden></div></div>
   <div id="tags" aria-hidden="true"></div>
@@ -185,7 +185,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
     <div class="name">Dream City Showroom</div>
     <div class="in">
       <h1>See it on the real land</h1>
-      <p id="lead">Stand at the site and point your phone. The showroom appears in its surveyed place and at its true size.</p>
+      <p id="lead">Stand at the site and point your phone. The showroom appears in its surveyed place and at its true size. For the exact place, start on the inner road with the red-roofed gate booth in view.</p>
       <button class="btn main" id="go" disabled><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><span id="goT">Loading the showroom…</span></button>
       <div class="two"><button class="btn soft" id="goIn" disabled>Walk inside</button><button class="btn soft" id="goHere" disabled>Try it here</button></div>
       <button class="btn text" id="goSky" disabled>Look around without the camera</button>
@@ -206,7 +206,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
 
   <section class="sheet" id="sLine" hidden aria-label="Line up">
     <div class="hd"><h2>Make it exact</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="seg" id="exSeg"><button data-v="street">Gate</button><button data-v="aim">Aim</button><button data-v="stand">Stand</button><button data-v="sun">Sun</button><button data-v="hand">By hand</button></div>
+    <div class="seg" id="exSeg"><button data-v="road">Road</button><button data-v="street">Highway</button><button data-v="aim">Aim</button><button data-v="stand">Stand</button><button data-v="sun">Sun</button></div>
     <p id="lineP"></p>
     <div id="picks"></div>
     <div id="handR"><div class="nudge"><button id="nL" aria-label="Turn left a little"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="nT"></span><button id="nR" aria-label="Turn right a little"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
@@ -240,8 +240,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
     <div class="hd"><h2>How accurate is this?</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <p>The showroom comes from the project's 3D model of November 2026. Its place comes from a precise survey of the entrance wall. The ground comes from the land survey.</p>
     <p>The height is a design choice, not yet confirmed: level 0.00 is 34.30 m above sea level. The ground there today lies between about 31.8 and 36.8 m, so parts of the showroom stand in a cutting and parts on fill.</p>
-    <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. The page follows the camera picture to hold the showroom still. Line up makes the place exact: point the phone at the red-roofed gate booth and the page corrects the place by itself. For more, stand on the pale kerb on the left side of the road, look at the booth and tap Line up.</p>
-    <p>The street lines and the nearby roofs were read from an aerial photo and can be about 1 m off. The white wall is surveyed.</p>
+    <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. The page follows the camera picture to hold the showroom still. Near the gate the page finds the exact place by itself: it compares the red-roofed booth, both edges of the road and the gate pillars in the picture with their measured places. In pictures from the land this was right to about 1 m, not yet checked with a surveyor.</p>
+    <p>The inner road, its kerbs and the booth were measured from videos of the land, an aerial photo and the surveyed pillar, to about 0.5 m. The highway lines and the nearby roofs can be about 1 m off. The white wall is surveyed.</p>
     <p>A phone cannot tell that a tree stands in front, so the showroom is drawn over the trees. Plants, people and small objects are left out.</p>
     <p>Stay off the road while you look at the screen. Inside, shut doors let you through. Use this to see and to show the project, not to set out construction.</p>
     <p>Your camera picture and your position stay on your phone. Nothing is sent or stored elsewhere.</p>
@@ -258,8 +258,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <div id="toast" hidden role="status"></div>
   <div id="flash"></div>
 </div>
-<script type="text/plain" id="data" data-size="8943991"></script>
+<script type="text/plain" id="data" data-size="9474355"></script>
 <script defer src="three.min.js" onerror="noNet()"></script>
-<script defer src="main.js?v=90804031" onerror="noNet()"></script>
+<script defer src="main.js?v=e5345985" onerror="noNet()"></script>
 </body>
 </html>
