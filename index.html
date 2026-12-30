@@ -112,7 +112,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 #paste button{height:46px;padding:0 16px;border-radius:12px;background:#dfe3d8;font-weight:600;font-size:15px}
 /* photo result */
 #sPhoto img{width:100%;max-height:52vh;object-fit:contain;border-radius:12px;background:#000;display:block;margin:4px 0 10px;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
-#toast{position:absolute;left:50%;top:calc(122px + var(--sat));transform:translateX(-50%);background:#fff;color:#12181a;border-radius:14px;padding:11px 16px;font-size:15px;font-weight:500;line-height:1.3;max-width:min(420px,calc(100% - 32px));width:max-content;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#toast{position:absolute;pointer-events:none;left:50%;top:calc(182px + var(--sat));transform:translateX(-50%);background:#fff;color:#12181a;border-radius:14px;padding:11px 16px;font-size:15px;font-weight:500;line-height:1.3;max-width:min(420px,calc(100% - 32px));width:max-content;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
 #ring{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;pointer-events:none}
 #ring circle{stroke-width:7}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
@@ -147,9 +147,17 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 
 #kStep{position:absolute;left:14px;right:14px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:5;background:rgba(18,24,26,.86);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;color:#fff}
 #kStep[hidden]{display:none}#kStep p{margin:0;font-size:15px;line-height:1.35}#kStep button{min-height:48px;border-radius:13px;font-size:16px;font-weight:600;border:0}#kOk{background:#ffb648;color:#1a1405}#kNo{background:rgba(255,255,255,.14);color:#fff}
+
+#side{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none}
+#thru{display:flex;align-items:center;justify-content:center;gap:6px;min-width:96px;min-height:48px;padding:0 12px;border-radius:24px;background:var(--glass);font-size:13px;font-weight:600;white-space:nowrap;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#thru svg{width:22px;height:22px}
+#thru[aria-pressed=true]{background:var(--act);color:#1a1408}
+#thru[hidden]{display:none}
+/* menus and the photo lie over the round walking control */
+.sheet{z-index:4}
 </style>
 <script>
-window.VLDATA=fetch('data.json?v=e5345985');VLDATA.catch(()=>{});
+window.VLDATA=fetch('data.json?v=b7e36374');VLDATA.catch(()=>{});
 function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('note');n.classList.add('must');n.textContent='The page did not arrive completely. Check the signal and open it again.'})}
 </script>
 </head>
@@ -169,7 +177,7 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <div id="hud" hidden>
     <div id="top">
       <div id="say" role="status" aria-live="polite"></div>
-      <button id="radar" aria-label="Open the site map"><canvas width="192" height="192"></canvas></button>
+      <div id="side"><button id="radar" aria-label="Open the site map"><canvas width="192" height="192"></canvas></button><button id="thru" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>See through</button></div>
     </div>
     <div id="stick" hidden role="application" aria-label="Walk"><i></i></div>
     <nav id="bar" aria-label="Camera tools">
@@ -242,10 +250,10 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
     <p>The height is a design choice, not yet confirmed: level 0.00 is 34.30 m above sea level. The ground there today lies between about 31.8 and 36.8 m, so parts of the showroom stand in a cutting and parts on fill.</p>
     <p>The phone adds the error. Its position can be 3 to 10 m off, more under trees. Its compass can be 5 to 15 degrees off near cars and metal. The page follows the camera picture to hold the showroom still. Near the gate the page finds the exact place by itself: it compares the red-roofed booth, both edges of the road and the gate pillars in the picture with their measured places. In pictures from the land this was right to about 1 m, not yet checked with a surveyor.</p>
     <p>The inner road, its kerbs and the booth were measured from videos of the land, an aerial photo and the surveyed pillar, to about 0.5 m. The highway lines and the nearby roofs can be about 1 m off. The white wall is surveyed.</p>
-    <p>A phone cannot tell that a tree stands in front, so the showroom is drawn over the trees. Plants, people and small objects are left out.</p>
+    <p>A phone cannot tell that a tree stands in front, so the showroom is drawn over the trees. People and the plants outside are left out.</p>
     <p>Stay off the road while you look at the screen. Inside, shut doors let you through. Use this to see and to show the project, not to set out construction.</p>
     <p>Your camera picture and your position stay on your phone. Nothing is sent or stored elsewhere.</p>
-    <p>Map data: © OpenStreetMap contributors (ODbL). House outlines: Microsoft building footprints (ODbL). Far ground: Copernicus GLO-30, © DLR and Airbus, provided under Copernicus by the EU and ESA. Surfaces: ambientCG and Poly Haven (CC0). 3D: three.js (MIT).</p>
+    <p>Map data: © OpenStreetMap contributors (ODbL). House outlines: Microsoft building footprints (ODbL). Far ground: Copernicus GLO-30, © DLR and Airbus, provided under Copernicus by the EU and ESA. Surfaces and sky: ambientCG and Poly Haven (CC0). 3D: three.js (MIT).</p>
   </section>
 
   <section class="sheet" id="sPhoto" hidden aria-label="Your photo">
@@ -258,8 +266,8 @@ function noNet(){addEventListener('DOMContentLoaded',()=>{const n=document.getEl
   <div id="toast" hidden role="status"></div>
   <div id="flash"></div>
 </div>
-<script type="text/plain" id="data" data-size="9474355"></script>
+<script type="text/plain" id="data" data-size="12468455"></script>
 <script defer src="three.min.js" onerror="noNet()"></script>
-<script defer src="main.js?v=e5345985" onerror="noNet()"></script>
+<script defer src="main.js?v=b7e36374" onerror="noNet()"></script>
 </body>
 </html>
